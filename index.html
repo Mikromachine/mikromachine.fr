@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QwenOS Cloud — ton assistant IA, calculé en France</title>
+<meta name="description" content="QwenOS Cloud : un assistant IA puissant et privé, calculé en France. Rédaction, recherche web avec sources, analyse de documents, code. Essai gratuit.">
+<link rel="canonical" href="https://mikromachine.fr/">
+<meta property="og:title" content="QwenOS Cloud — ton assistant IA, calculé en France">
+<meta property="og:description" content="Rédaction, recherche web, documents, code : un assistant IA privé. Essai gratuit.">
+<meta property="og:url" content="https://mikromachine.fr/">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="logo" href="/"><span>QwenOS</span> Cloud</a>
+    <div class="nav-links">
+      <span class="status" title="État du service"><span class="dot" id="dot"></span><span id="online">Vérification…</span></span>
+      <a class="plain" href="#offres">Offres</a>
+      <a class="plain" href="#questions">Questions</a>
+      <a class="btn" href="https://app.mikromachine.fr/#connexion">Se connecter</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="badge">🇫🇷 IA calculée en France · tes données restent privées</div>
+    <h1>Ton assistant IA,<br>puissant et privé.</h1>
+    <p>Rédaction, recherche sur le web avec les sources, analyse de tes documents, code, idées : pose ta question, l'assistant s'occupe du reste.</p>
+    <div class="actions">
+      <a class="btn primary big" href="https://app.mikromachine.fr/#connexion">Essayer gratuitement</a>
+      <a class="btn big" href="#comment">Comment ça marche</a>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><div class="ico">✍️</div><h3>Rédaction</h3><p>Mails, devis, courriers, publications : un texte clair et soigné en quelques secondes.</p></div>
+    <div class="card"><div class="ico">🔎</div><h3>Recherche web</h3><p>Il cherche, lit les pages et te répond avec les sources, à jour.</p></div>
+    <div class="card"><div class="ico">📄</div><h3>Tes documents</h3><p>Envoie un PDF, un Word ou un Excel : résumé, analyse, réponses précises.</p></div>
+    <div class="card"><div class="ico">💻</div><h3>Code</h3><p>Explique, écrit et corrige ton code, dans tous les langages courants.</p></div>
+  </section>
+
+  <h2 id="comment">Comment ça marche</h2>
+  <p class="sub">Rien à installer pour commencer.</p>
+  <section class="steps">
+    <div class="card"><h3>Crée ton compte</h3><p>Un e-mail et un mot de passe, c'est tout. L'offre gratuite démarre tout de suite.</p></div>
+    <div class="card"><h3>Pose ta question</h3><p>Écris comme à un collègue, joins un document si besoin.</p></div>
+    <div class="card"><h3>Reçois une réponse complète</h3><p>L'assistant cherche, lit et rédige pour toi, avec les sources quand il va sur le web.</p></div>
+  </section>
+
+  <h2 id="offres">Offres</h2>
+  <p class="sub">Commence gratuitement, passe à Pro quand tu en as besoin.</p>
+  <section class="plans">
+    <div class="plan"><h3>Gratuit</h3><div class="price">0 €</div>
+      <ul><li>20 messages par jour</li><li>Recherche web avec sources</li><li>Documents joints</li></ul>
+      <a class="btn" href="https://app.mikromachine.fr/#connexion">Créer un compte</a></div>
+    <div class="plan best"><h3>Pro</h3><div class="price">Bientôt</div>
+      <ul><li>400 messages par jour</li><li>Réponses prioritaires</li><li>Création de documents (à venir)</li></ul>
+      <span class="btn">Disponible prochainement</span></div>
+  </section>
+
+  <h2 id="questions">Questions fréquentes</h2>
+  <p class="sub">&nbsp;</p>
+  <section class="faq">
+    <details><summary>Où sont traitées mes demandes ?</summary>
+      <p>L'intelligence artificielle tourne sur un serveur situé en France. Tes conversations ne sont ni revendues ni utilisées pour entraîner un modèle.</p></details>
+    <details><summary>Est-ce vraiment gratuit ?</summary>
+      <p>Oui : l'offre gratuite donne 20 messages par jour, sans carte bancaire. L'offre Pro arrivera bientôt pour un usage plus intensif.</p></details>
+    <details><summary>L'assistant peut-il accéder à mon ordinateur ?</summary>
+      <p>Non. Il travaille uniquement avec ce que tu lui envoies et avec des pages web publiques.</p></details>
+    <details><summary>Le service est en maintenance, que faire ?</summary>
+      <p>Le voyant en haut de la page indique l'état du service. En maintenance, reviens un peu plus tard : tes conversations sont conservées.</p></details>
+  </section>
+</div>
+<footer><div class="wrap">
+  <span>QwenOS Cloud · mikromachine.fr</span>
+  <span><a href="mentions-legales.html">Mentions légales</a><a href="confidentialite.html">Confidentialité</a></span>
+</div></footer>
+<script>
+// État du service : l'application tourne sur app.mikromachine.fr ; si elle ne répond pas, on l'indique.
+(async () => {
+  const dot = document.getElementById("dot"), label = document.getElementById("online");
+  try {
+    const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 6000);
+    const r = await fetch("https://app.mikromachine.fr/api/status", { signal: ctrl.signal, cache: "no-store" });
+    const s = await r.json();
+    dot.classList.add(s.online ? "ok" : "off");
+    label.textContent = s.online ? "Service en ligne" : "Service en maintenance";
+  } catch (e) {
+    dot.classList.add("off"); label.textContent = "Service en maintenance";
+  }
+})();
+</script>
+</body>
+</html>
