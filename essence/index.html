@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Trouvez la station-service la moins chère autour de vous, avec les prix officiels du gouvernement.">
+<meta name="theme-color" content="#0b6b4f">
+<title>Plein Malin : le carburant le moins cher autour de vous</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--vert:#0b6b4f;--fond:#f4f6f5;--carte:#fff;--texte:#14211d;--gris:#5d6b66;--bord:#dde4e1}
+@media (prefers-color-scheme:dark){:root{--fond:#101614;--carte:#1a2320;--texte:#eaf1ee;--gris:#9db0a9;--bord:#2c3a35}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--texte);font:16px/1.45 system-ui,sans-serif}
+header{background:var(--vert);color:#fff;padding:18px 16px}
+h1{margin:0;font-size:1.4rem}
+header p{margin:4px 0 0;opacity:.85;font-size:.92rem}
+main{max-width:720px;margin:0 auto;padding:12px}
+.bloc,.station{background:var(--carte);border:1px solid var(--bord);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:.8rem;color:var(--gris);margin-bottom:4px}
+input,select,button{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bord);background:var(--carte);color:var(--texte)}
+button{background:var(--vert);color:#fff;border:0;font-weight:600;cursor:pointer}
+.grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px}
+.ville{display:flex;gap:8px;margin-top:10px}
+.ville button{width:auto}
+#etat{color:var(--gris);margin:8px 2px;min-height:1.4em}
+#carte{height:280px;border-radius:14px;margin-bottom:12px;display:none;z-index:0}
+.station{display:grid;grid-template-columns:1fr auto;gap:4px 12px}
+.station.meilleure{border:2px solid var(--vert)}
+.badge{display:inline-block;background:var(--vert);color:#fff;border-radius:99px;padding:2px 10px;font-size:.75rem;margin-bottom:4px}
+.prix{font-size:1.55rem;font-weight:700;text-align:right;white-space:nowrap}
+.detail{color:var(--gris);font-size:.86rem}
+.vieux{color:#c2660c}
+.station a{grid-column:1/-1;text-align:center;border:1px solid var(--vert);border-radius:10px;padding:8px;color:inherit;text-decoration:none;margin-top:6px}
+footer{color:var(--gris);font-size:.8rem;text-align:center;padding:10px 16px 30px}
+</style>
+</head>
+<body>
+<header>
+  <h1>⛽ Plein Malin</h1>
+  <p>La station la moins chère autour de vous</p>
+</header>
+<main>
+  <section class="bloc">
+    <div class="grille">
+      <div><label for="fuel">Carburant</label>
+        <select id="fuel">
+          <option value="gazole">Gazole</option><option value="e10">SP95-E10</option>
+          <option value="sp95">SP95</option><option value="sp98">SP98</option>
+          <option value="e85">E85</option><option value="gplc">GPLc</option>
+        </select></div>
+      <div><label for="rayon">Rayon</label>
+        <select id="rayon"><option>5</option><option selected>10</option><option>20</option><option>30</option></select></div>
+      <div><label for="tri">Classer par</label>
+        <select id="tri"><option value="prix">Prix au litre</option><option value="reel">Coût réel (trajet compris)</option><option value="dist">Distance</option></select></div>
+      <div><label for="litres">Litres à mettre</label><input id="litres" type="number" min="1" max="200" value="40"></div>
+      <div><label for="conso">Conso (L/100 km)</label><input id="conso" type="number" min="1" max="40" step="0.1" value="6"></div>
+    </div>
+    <button id="ici">📍 Chercher autour de moi</button>
+    <form class="ville" id="form-ville">
+      <input id="ville" type="search" placeholder="Ou tapez une ville, une adresse…" aria-label="Ville ou adresse">
+      <button>OK</button>
+    </form>
+  </section>
+  <div id="etat" role="status"></div>
+  <div id="carte"></div>
+  <div id="liste"></div>
+</main>
+<footer>
+  Prix officiels : « Prix des carburants en France, flux instantané » (data.economie.gouv.fr, Licence Ouverte).<br>
+  Distances à vol d'oiseau. Le coût réel estime l'aller-retour (+30 % pour la route).<br>
+  Votre position sert uniquement à la recherche et n'est pas enregistrée par ce site.
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const API='https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records';
+const $=id=>document.getElementById(id);
+let position=null, stations=[], carte=null, calque=null, requete=0;
+
+// mémorise les réglages
+for(const id of ['fuel','rayon','tri','litres','conso']){
+  try{const v=localStorage.getItem(id); if(v) $(id).value=v;}catch(e){}
+  $(id).addEventListener('change',()=>{
+    try{localStorage.setItem(id,$(id).value)}catch(e){}
+    if((id==='fuel'||id==='rayon') && position) charger(); else afficher();
+  });
+}
+
+const etat=t=>$('etat').textContent=t;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function km(a,b){
+  const r=Math.PI/180, x=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2;
+  return 12742*Math.asin(Math.sqrt(x));
+}
+
+async function charger(){
+  const moi=++requete, f=$('fuel').value;
+  etat('Recherche des prix…'); stations=[]; $('liste').innerHTML='';
+  const where=`within_distance(geom, geom'POINT(${position.lon} ${position.lat})', ${Number($('rayon').value)}km) and ${f}_prix is not null`;
+  try{
+    const tout=[];
+    for(let offset=0; offset<1000; offset+=100){
+      const rep=await fetch(API+'?'+new URLSearchParams({where,limit:100,offset,order_by:f+'_prix'}));
+      if(!rep.ok) throw new Error('erreur '+rep.status);
+      const data=await rep.json();
+      tout.push(...data.results);
+      if(tout.length>=data.total_count || !data.results.length) break;
+    }
+    if(moi!==requete) return;            // une recherche plus récente a pris la main
+    stations=tout.filter(s=>s.geom).map(s=>({
+      adresse:s.adresse, ville:s.ville, cp:s.cp, lat:s.geom.lat, lon:s.geom.lon,
+      prix:Number(s[f+'_prix']), maj:s[f+'_maj']?new Date(s[f+'_maj']):null,
+      auto:s.horaires_automate_24_24==='Oui', dist:km(position,s.geom)
+    }));
+    afficher();
+  }catch(e){
+    if(moi===requete) etat('Impossible de récupérer les prix ('+e.message+'). Vérifiez votre connexion et réessayez.');
+  }
+}
+
+function afficher(){
+  if(!position) return;
+  const litres=Math.max(1,Number($('litres').value)||40), conso=Math.max(0,Number($('conso').value)||0);
+  stations.forEach(s=>s.reel=s.prix*(litres+s.dist*2*1.3*conso/100));
+  const cle={prix:'prix',reel:'reel',dist:'dist'}[$('tri').value];
+  stations.sort((a,b)=>a[cle]-b[cle] || a.dist-b.dist);
+  etat(stations.length?`${stations.length} station(s) trouvée(s)`:'Aucune station avec ce carburant ici. Élargissez le rayon.');
+  const eur=n=>n.toFixed(2).replace('.',',')+' €';
+  $('liste').innerHTML=stations.map((s,i)=>{
+    const jours=s.maj?Math.floor((Date.now()-s.maj)/864e5):null;
+    const maj=jours===null?'date inconnue':jours<1?"mis à jour depuis moins de 24 h":`mis à jour il y a ${jours} j`;
+    return `<article class="station${i===0?' meilleure':''}">
+      <div>${i===0?`<span class="badge">${{prix:'Le moins cher',reel:'Le plus avantageux',dist:'La plus proche'}[cle]}</span><br>`:''}
+        <strong>${esc(s.adresse)}</strong><div class="detail">${esc(s.cp)} ${esc(s.ville)} · ${s.dist.toFixed(1).replace('.',',')} km${s.auto?' · 24/24':''}</div>
+        <div class="detail${jours>7?' vieux':''}">${jours>7?'⚠ ':''}${maj}</div></div>
+      <div class="prix">${s.prix.toFixed(3).replace('.',',')} €<div class="detail">${eur(s.prix*litres)} les ${litres} L<br>${eur(s.reel)} avec trajet</div></div>
+      <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${Number(s.lat)},${Number(s.lon)}">Itinéraire</a>
+    </article>`;
+  }).join('');
+  dessiner();
+}
+
+function dessiner(){
+  if(!window.L) return;                  // la liste fonctionne même sans la carte
+  $('carte').style.display='block';
+  if(!carte){
+    carte=L.map('carte');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(carte);
+    calque=L.layerGroup().addTo(carte);
+  }
+  carte.invalidateSize(); calque.clearLayers();
+  const points=[[position.lat,position.lon]];
+  L.circleMarker(points[0],{radius:8,color:'#1d6fe0',fillOpacity:1}).bindPopup('Vous êtes ici').addTo(calque);
+  stations.forEach((s,i)=>{
+    points.push([s.lat,s.lon]);
+    L.circleMarker([s.lat,s.lon],{radius:i?6:10,color:i?'#777':'#0b6b4f',fillOpacity:.9})
+      .bindPopup(`<b>${s.prix.toFixed(3)} €</b><br>${esc(s.adresse)}<br>${esc(s.ville)}`).addTo(calque);
+  });
+  carte.fitBounds(points,{padding:[24,24],maxZoom:14});
+}
+
+$('ici').addEventListener('click',()=>{
+  if(!navigator.geolocation) return etat('Géolocalisation indisponible : tapez votre ville.');
+  etat('Localisation en cours…');
+  navigator.geolocation.getCurrentPosition(
+    p=>{position={lat:p.coords.latitude,lon:p.coords.longitude}; charger();},
+    err=>etat((!window.isSecureContext?'La localisation exige une adresse en https://.'
+      :err.code===1?'Localisation bloquée : autorisez-la pour ce site dans le navigateur et dans les réglages de l’appareil.'
+      :err.code===3?'La localisation a mis trop de temps. Réessayez.'
+      :'Position introuvable : activez la localisation de l’appareil.')+' Vous pouvez aussi taper votre ville.'),
+    {enableHighAccuracy:false,timeout:20000,maximumAge:60000});
+});
+
+$('form-ville').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const q=$('ville').value.trim(); if(q.length<3) return etat('Tapez au moins 3 lettres.');
+  etat('Recherche de l’adresse…');
+  try{
+    const rep=await fetch('https://data.geopf.fr/geocodage/search?limit=1&q='+encodeURIComponent(q));
+    const lieu=(await rep.json()).features?.[0];
+    if(!lieu) return etat('Adresse introuvable.');
+    const [lon,lat]=lieu.geometry.coordinates; position={lat,lon}; charger();
+  }catch(err){etat('La recherche d’adresse ne répond pas. Réessayez.');}
+});
+
+if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
